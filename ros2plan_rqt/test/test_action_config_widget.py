@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The action configuration window loads, shows and prints a configuration with a state machine."""
 
+import copy
 import os
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
@@ -121,8 +122,91 @@ def test_parameter_row_of_an_entry_without_parameter_values(widget, rows, kind):
 
     widget.tableView.selectRow(0)
     getattr(widget, '_handle_tableView_{}_doubleClicked'.format(kind))()
-    assert popup.isVisible()
+    assert getattr(popup, 'lineEdit_popup_{}_values'.format(kind)).text() == 'wp0'
     popup.close()
 
     widget._handle_tableView_delete()
     assert widget.view_model.rowCount() == 0
+
+
+ENTRIES = [(0,), (1,), (1, 0), (1, 1), (1, 2), (2,)]
+
+
+def _entry(widget, rows):
+    entry = widget.internal_data[rows[0]]
+    for row in rows[1:]:
+        entry = entry['states'][row]
+    return entry
+
+
+def _save(widget, rows):
+    if len(rows) == 1:
+        widget._handle_new_action_save()
+    else:
+        widget._handle_add_state_save()
+
+
+@pytest.mark.parametrize('rows', ENTRIES)
+def test_open_and_save_changes_nothing(widget, rows):
+    entry = _entry(widget, rows)
+    if entry['interface_type'] != 'fsm':
+        entry['pddl_parameters'] = ['from', 'to']
+        entry['parameter_values'] = [{'values': ['wp0', 'wp1']}]
+    before = copy.deepcopy(widget.strip_empties_from_list(widget.internal_data))
+
+    _select(widget, *rows)
+    widget._handle_overview_doubleClicked()
+    _save(widget, rows)
+
+    after = widget.strip_empties_from_list(widget.internal_data)
+    if len(rows) == 2:
+        # an empty field of the window and a missing key mean the same
+        for data in (before, after):
+            for state in data[1]['states']:
+                state.setdefault('transitions', {})
+    assert after == before
+    assert widget.get_internal_data_entry_level()['name'] == entry['name']
+
+
+def test_names_are_shown_uncut_on_one_line(widget):
+    names = ['waypoint_{}'.format(i) for i in range(30)]
+    widget.internal_data[0]['pddl_parameters'] = names
+    widget.internal_data[0]['parameter_values'] = [{'values': ['wp0']}]
+    _select(widget, 0)
+    widget._handle_overview_doubleClicked()
+    assert widget.lineEdit_newAction_service_pddlParam.text() == ', '.join(names)
+    assert widget.view_model.item(0).text() == 'wp0'
+
+
+@pytest.mark.parametrize('kind', ['fsm', 'service', 'actionlib'])
+def test_create_action(widget, kind):
+    widget._handle_new_action_clicked()
+    widget.lineEdit_newAction_name.setText('new')
+    getattr(widget, 'radioButton_newAction_' + kind).setChecked(True)
+    widget._handle_new_action_save()
+    assert widget.model_overview.rowCount() == 4
+    assert widget.get_internal_data_entry_level()['name'] == 'new'
+
+
+@pytest.mark.parametrize('kind', ['fsm', 'service', 'actionlib'])
+def test_add_and_delete_state(widget, kind):
+    _select(widget, 1)
+    widget._handle_add_state_clicked()
+    widget.lineEdit_addState_name.setText('new')
+    getattr(widget, 'radioButton_addState_' + kind).setChecked(True)
+    widget._handle_add_state_save()
+    assert widget.model_overview.item(1).rowCount() == 4
+    assert widget.get_internal_data_entry_level()['name'] == 'new'
+
+    widget._handle_delete_action_overview()
+    names = [state['name'] for state in widget.internal_data[1]['states']]
+    assert names == ['start_state', 'move', 'goal_state']
+    assert widget.get_internal_data_entry_level()['name'] == 'goal_state'
+
+
+@pytest.mark.parametrize('kind', ['service', 'actionlib'])
+def test_popup_saves_the_values(widget, kind):
+    popup = getattr(widget, 'popup_' + kind)
+    getattr(popup, 'lineEdit_popup_{}_values'.format(kind)).setText('wp0, wp1')
+    popup._handle_popup_save()
+    assert popup.param_values_data[0]['values'] == ['wp0', 'wp1']

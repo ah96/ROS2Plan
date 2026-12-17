@@ -33,6 +33,9 @@ Ported from `lyrical` and `jazzy`. **Not yet built or tested on Humble.**
   which Python 3 no longer has, also for printing a state machine and for opening a state.
 - **Action configuration window failed on an action without `parameter_values`**, which is optional in
   the configuration file.
+- **Action configuration window cut the names of parameters**, `wp0` became `wp`. It relied on the
+  list style that PyYAML wrote before version 5.1.
+- **Action configuration window could not save a state without `transitions`.**
 
 ## [2.0.0] — 2026-08-04
 
