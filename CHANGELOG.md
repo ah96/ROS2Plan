@@ -69,6 +69,9 @@ Humble build continues on the `humble` branch.
   empty fields, such as `effects` or `failed`, and the window needed them. Loading puts them back.
 - **Action configuration window accepted an empty name, and one already in use** for a new state or
   when an action or state was renamed. It shows a message now.
+- **Action configuration window could overwrite the wrong entry.** Saving changed the entry that was
+  selected at that moment, not the one opened in the form. The form now keeps its entry, its
+  parameter rows stay with it, and a new entry needs an interface type.
 
 ## [2.0.0] — 2026-08-04
 

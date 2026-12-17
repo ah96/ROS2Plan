@@ -154,6 +154,7 @@ class ActionConfigWidget(QMainWindow):
         # -------------------------- variable init ---------------------------------
         self.internal_data = [] #main data
         self.update_signal = False #update data checker
+        self.form_entry = None #entry that is changed in the form, or the fsm that a new state goes to
         self.popup_actionlib = popupActionlibWidget() #popup actionlib window
         self.popup_service = popupServiceWidget() #popup service window
 
@@ -236,10 +237,14 @@ class ActionConfigWidget(QMainWindow):
         self.tableView_newAction_service_paramValues.doubleClicked.connect(self._handle_tableView_service_doubleClicked)
         self.tableView_addState_actionlib_paramValues.doubleClicked.connect(self._handle_tableView_actionlib_doubleClicked)
         self.tableView_addState_service_paramValues.doubleClicked.connect(self._handle_tableView_service_doubleClicked)
-        self.pushButton_newAction_actionlib_paramValues_delete.clicked[bool].connect(self._handle_tableView_delete)
-        self.pushButton_newAction_service_paramValues_delete.clicked[bool].connect(self._handle_tableView_delete)
-        self.pushButton_addState_actionlib_deleteParam.clicked[bool].connect(self._handle_tableView_delete)
-        self.pushButton_addState_service_deleteParam.clicked[bool].connect(self._handle_tableView_delete)
+        self.pushButton_newAction_actionlib_paramValues_delete.clicked[bool].connect(
+            lambda: self._handle_tableView_delete(self.tableView_newAction_actionlib_paramValues))
+        self.pushButton_newAction_service_paramValues_delete.clicked[bool].connect(
+            lambda: self._handle_tableView_delete(self.tableView_newAction_service_paramValues))
+        self.pushButton_addState_actionlib_deleteParam.clicked[bool].connect(
+            lambda: self._handle_tableView_delete(self.tableView_addState_actionlib_paramValues))
+        self.pushButton_addState_service_deleteParam.clicked[bool].connect(
+            lambda: self._handle_tableView_delete(self.tableView_addState_service_paramValues))
         self.pushButton_import.clicked[bool].connect(self._handle_import_file)
         self.pushButton_export.clicked[bool].connect(self._handle_export_file)
         self.pushButton_print_fsm.clicked[bool].connect(self._handle_print_FSM)
@@ -252,13 +257,17 @@ class ActionConfigWidget(QMainWindow):
     def _handle_new_action_clicked(self):
         self.clear_new_action_input() # clear all previous inputs
         self.update_signal = False
+        self.form_entry = None
         self.stackedWidget_newAction_addState.setCurrentIndex(2)
         self.stackedWidget_newAction_setting.setCurrentIndex(2)
 
     #Display add state window
     def _handle_add_state_clicked(self):
+        if self.get_current_index() is None:
+            return
         self.clear_add_state_input() # clear all previous inputs
         self.update_signal = False
+        self.form_entry = self.get_internal_data_entry_level()
         self.stackedWidget_newAction_addState.setCurrentIndex(0)
         self.stackedWidget_addState_setting.setCurrentIndex(2)
 
@@ -318,7 +327,7 @@ class ActionConfigWidget(QMainWindow):
 
     # Save action inputs
     def _handle_new_action_save(self):
-        error = self.name_error(self.lineEdit_newAction_name.text(), "add_action")
+        error = self.form_error("add_action")
         self.label_new_action_name_error.setText(error)
         if error:
             return
@@ -357,10 +366,12 @@ class ActionConfigWidget(QMainWindow):
 
             # Update the data
             self.update_signal = True
+            self.form_entry = self.get_internal_data_entry_level()
+            self.set_gui_data_from_internal_data(origin="add_action")
 
     # save state input
     def _handle_add_state_save(self):
-        error = self.name_error(self.lineEdit_addState_name.text(), "add_state")
+        error = self.form_error("add_state")
         self.label_add_state_name_error.setText(error)
         if error:
             return
@@ -405,6 +416,7 @@ class ActionConfigWidget(QMainWindow):
 
             # Update the data
             self.update_signal = True
+            self.form_entry = self.get_internal_data_entry_level()
 
             self.stackedWidget_newAction_addState.setCurrentIndex(1)
 
@@ -440,7 +452,7 @@ class ActionConfigWidget(QMainWindow):
     #load selected action for update
     def _handle_overview_doubleClicked(self):
         self.update_signal = True
-        self.get_internal_data_entry_level()
+        self.form_entry = self.get_internal_data_entry_level()
         rows_parents, main_parent = self.get_rows_to_main_parent_index(self.get_current_index())
         if len(rows_parents) == 0:
             self.set_gui_data_from_internal_data(origin="add_action")
@@ -499,8 +511,7 @@ class ActionConfigWidget(QMainWindow):
 
     # callback function when parameter set in tableview actionlib is double clicked
     def _handle_tableView_actionlib_doubleClicked(self):
-        internal_data_entry_level = self.get_internal_data_entry_level()
-        param_values = internal_data_entry_level['parameter_values']
+        param_values = self.popup_actionlib.param_values_data
         indexes = self.tableView.selectionModel().selectedRows()
         selectedIndex = 0
         for index in sorted(indexes):
@@ -523,8 +534,7 @@ class ActionConfigWidget(QMainWindow):
 
     #same as above but for tableview service
     def _handle_tableView_service_doubleClicked(self):
-        internal_data_entry_level = self.get_internal_data_entry_level()
-        param_values = internal_data_entry_level['parameter_values']
+        param_values = self.popup_service.param_values_data
         selectedIndex = 0
         indexes = self.tableView.selectionModel().selectedRows()
         for index in sorted(indexes):
@@ -553,16 +563,24 @@ class ActionConfigWidget(QMainWindow):
         self.popup_service.show()
 
     #delete selected item in tableview
-    def _handle_tableView_delete(self):
-        internal_data_entry_level = self.get_internal_data_entry_level()
+    def _handle_tableView_delete(self, table_view):
+        self.tableView = table_view
+        self.view_model = table_view.model()
+        if self.tableView in (self.tableView_newAction_actionlib_paramValues,
+                              self.tableView_addState_actionlib_paramValues):
+            param_values = self.popup_actionlib.param_values_data
+        else:
+            param_values = self.popup_service.param_values_data
         indexes = self.tableView.selectionModel().selectedRows()
+        if not indexes:
+            return
         selected_index = 0
         for index in sorted(indexes):
             selected_index = index.row()
-        internal_data_entry_level['parameter_values'].pop(selected_index)
+        param_values.pop(selected_index)
         self.tableView.selectionModel().reset()
         self.view_model.removeRows(0, self.view_model.rowCount())
-        self.fill_params_tableView(internal_data_entry_level['parameter_values'])
+        self.fill_params_tableView(param_values)
 
     #show actionlib popup window
     def _handle_newAction_actionlib_popup(self):
@@ -1243,6 +1261,10 @@ class ActionConfigWidget(QMainWindow):
         self.tableView_newAction_service_paramValues.selectionModel().reset()
         self.tableView_model_newAction_service.removeRows(0, self.tableView_model_newAction_service.rowCount())
 
+        # new lists, since the old ones belong to the action opened before
+        self.popup_actionlib.param_values_data = []
+        self.popup_service.param_values_data = []
+
     def clear_add_state_input(self):
         self.label_add_state_name_error.clear()
         self.lineEdit_addState_name.clear()
@@ -1321,6 +1343,46 @@ class ActionConfigWidget(QMainWindow):
             if v not in (None, str(), list(), dict(),):
                 new_data[k] = v
         return new_data
+
+    # rows that lead to an entry, None if it is not in the data (any more)
+    def get_rows_to_entry(self, entry, entries):
+        for row, candidate in enumerate(entries):
+            if candidate is entry:
+                return [row]
+            rows = self.get_rows_to_entry(entry, candidate.get('states', []))
+            if rows is not None:
+                return [row] + rows
+        return None
+
+    # select the entry of the form, since another one can be selected while the form is open
+    def select_form_entry(self):
+        rows = self.get_rows_to_entry(self.form_entry, self.internal_data)
+        if rows is None:
+            return False
+        index = self.model_overview.index(rows[0], 0)
+        for row in rows[1:]:
+            index = child_index(index, row)
+        self.treeView_overview.setCurrentIndex(index)
+        return True
+
+    # message if the form cannot be saved, otherwise an empty text
+    def form_error(self, origin):
+        if self.form_entry is not None and not self.select_form_entry():
+            return 'This entry is no longer in the list'
+
+        if origin == "add_action":
+            name = self.lineEdit_newAction_name.text()
+            types = (self.radioButton_newAction_fsm, self.radioButton_newAction_actionlib,
+                     self.radioButton_newAction_service)
+        else:
+            name = self.lineEdit_addState_name.text()
+            types = (self.radioButton_addState_fsm, self.radioButton_addState_actionlib,
+                     self.radioButton_addState_service)
+
+        error = self.name_error(name, origin)
+        if not error and not self.update_signal and not any(button.isChecked() for button in types):
+            error = 'Please choose an interface type'
+        return error
 
     # message if the name in the form cannot be saved, otherwise an empty text
     def name_error(self, name, origin):
