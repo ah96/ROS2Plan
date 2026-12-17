@@ -308,6 +308,10 @@ if(BUILD_TESTING)
     TARGET dispatch_shutdown_launch_test
     TIMEOUT 180)
 
+  add_launch_test(test/launch/lost_reply_test.py
+    TARGET lost_reply_launch_test
+    TIMEOUT 60)
+
   # The shipped launch files, run the way users run them. The tests above build their own
   # launch descriptions, so they stay green even when launch/ is broken; this one does not.
   add_launch_test(test/launch/interfaced_system_test.py

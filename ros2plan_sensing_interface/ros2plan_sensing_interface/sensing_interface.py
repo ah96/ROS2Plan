@@ -34,6 +34,7 @@ class Ros2planSensing(Node):
         self.mutex = Lock()
         self.srv_mutex = Lock()
         self.dump_cache_mutex = Lock()
+        self.own_updates = 0  # updates of this node that the knowledge base has yet to announce
 
         self.declare_parameter('knowledge_base', '/ros2plan_knowledge_base')
         self.declare_parameter('main_rate', 10.0)
@@ -576,13 +577,18 @@ class Ros2planSensing(Node):
             if result is None:
                 self.get_logger().error(
                     'KCL: (Ros2planSensing) Failed to update knowledge base')
+            else:
+                self.own_updates += 1
 
     # ======================== #
     # KB status subscriber     #
     # ======================== #
 
-    def kb_update_status(self, msg):
-        if msg.last_update_client == self.get_name():
+    def kb_update_status(self, _):
+        # The knowledge base announces every update once, and cannot tell who made it. Without
+        # this count the values would be written again after each update of this node, endlessly.
+        if self.own_updates > 0:
+            self.own_updates -= 1
             return
         with self.dump_cache_mutex:
             with self.mutex:

@@ -48,6 +48,12 @@ Humble build continues on the `humble` branch.
 - **Plan dispatchers crashed when they were shut down during a plan** (exit -6, or -11 for a plan
   started through the action server). Waiting for a service throws after shutdown, and the thread
   of the action server outlived the node.
+- **Action interface stayed dead after one lost reply.** It asked the knowledge base for its
+  operator only once when it started, and a plan that needed the action then never ended. It now
+  asks again, within the same time. Stopping it during its start no longer aborts.
+- **Sensing interface wrote unchanged values ten times a second.** It took the announcement of its
+  own update for an update by another node, since the knowledge base does not fill
+  `last_update_client`.
 
 ## [2.0.0] — 2026-08-04
 

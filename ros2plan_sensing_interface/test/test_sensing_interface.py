@@ -21,7 +21,7 @@ import pytest
 import rclpy
 from rclpy.executors import ExternalShutdownException, SingleThreadedExecutor
 
-from ros2plan_knowledge_msgs.msg import DomainFormula
+from ros2plan_knowledge_msgs.msg import DomainFormula, StatusUpdate
 from ros2plan_knowledge_msgs.srv import (
     GetDomainAttributeService,
     GetDomainPredicateDetailsService,
@@ -142,6 +142,12 @@ def spin(executor):
         pass
 
 
+def spin_for(node, seconds):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        rclpy.spin_once(node, timeout_sec=0.1)
+
+
 def test_sensed_numbers_reach_the_knowledge_base(tmp_path):
     """The node is spun as in main(), since it calls the knowledge base from its own timer."""
     config = tmp_path / 'sensing.yaml'
@@ -154,6 +160,7 @@ def test_sensed_numbers_reach_the_knowledge_base(tmp_path):
 
         def update(request, response):
             received.extend(item.function_value for item in request.knowledge)
+            status.publish(StatusUpdate())  # the knowledge base does not say who made the update
             response.success = True
             return response
 
@@ -169,6 +176,7 @@ def test_sensed_numbers_reach_the_knowledge_base(tmp_path):
         base.create_service(SetNamedBool, kb + '/update_sensed_predicates',
                             lambda _, response: response)
         base.create_service(KnowledgeUpdateServiceArray, kb + '/update_array', update)
+        status = base.create_publisher(StatusUpdate, kb + '/status/update', 10)
         publisher = base.create_publisher(Float32, '/measured_distance', 10)
         executor = SingleThreadedExecutor()
         executor.add_node(base)
@@ -180,6 +188,11 @@ def test_sensed_numbers_reach_the_knowledge_base(tmp_path):
             while value not in received and time.monotonic() < end:
                 publisher.publish(Float32(data=value))
                 rclpy.spin_once(sensing, timeout_sec=0.1)
-        assert received == [3.25, 1.5]
+        spin_for(sensing, 1.0)
+        assert received == [3.25, 1.5], 'a value was written again after an update of its own'
+
+        status.publish(StatusUpdate())  # somebody else has changed the knowledge base
+        spin_for(sensing, 1.0)
+        assert received == [3.25, 1.5, 1.5]
     finally:
         rclpy.shutdown()
