@@ -21,6 +21,7 @@ def child_index(index, row, column=0):
 # put back the empty fields that the export leaves out, since the window reads all of them
 def restore_empties(entries):
     for entry in entries:
+        entry.setdefault('name', '')
         if entry.get('interface_type') == 'fsm':
             entry['states'] = entry.get('states') or []
             restore_empties(entry['states'])
@@ -317,6 +318,11 @@ class ActionConfigWidget(QMainWindow):
 
     # Save action inputs
     def _handle_new_action_save(self):
+        error = self.name_error(self.lineEdit_newAction_name.text(), "add_action")
+        self.label_new_action_name_error.setText(error)
+        if error:
+            return
+
         # update action entry
         if self.update_signal:
             self.update_internal_data_from_gui_data(origin="add_action")
@@ -335,34 +341,30 @@ class ActionConfigWidget(QMainWindow):
             self.treeView_overview.setCurrentIndex(index)
 
         else: #Save new action
-            newAction_name_value = self.lineEdit_newAction_name.text()
-            # check if action name is already existent
-            if not any(d['name'] == newAction_name_value for d in self.internal_data):
-                if len(newAction_name_value) == 0:
-                    return
-                self.label_new_action_name_error.clear()
+            self.set_internal_data_from_gui_data(origin="add_action")
 
-                self.set_internal_data_from_gui_data(origin="add_action")
+            # Reset the treeView overview
+            self.reset_treeView_overview()
 
-                # Reset the treeView overview
-                self.reset_treeView_overview()
+            # Get the number of children of the root of the tree view model
+            nr_children = 0
+            while not self.model_overview.invisibleRootItem().child(nr_children) is None:
+                nr_children += 1
+            nr_children -= 1
 
-                # Get the number of children of the root of the tree view model
-                nr_children = 0
-                while not self.model_overview.invisibleRootItem().child(nr_children) is None:
-                    nr_children += 1
-                nr_children -= 1
+            # Select the latest added child (action)
+            self.treeView_overview.setCurrentIndex(self.model_overview.invisibleRootItem().child(nr_children).index())
 
-                # Select the latest added child (action)
-                self.treeView_overview.setCurrentIndex(self.model_overview.invisibleRootItem().child(nr_children).index())
-
-                # Update the data
-                self.update_signal = True
-            else:
-                self.label_new_action_name_error.setText('Name already used. Please chose another name') # display error message if action name was already used
+            # Update the data
+            self.update_signal = True
 
     # save state input
     def _handle_add_state_save(self):
+        error = self.name_error(self.lineEdit_addState_name.text(), "add_state")
+        self.label_add_state_name_error.setText(error)
+        if error:
+            return
+
         if self.update_signal == True: # -> update changed state input
             self.update_internal_data_from_gui_data(origin="add_state")
             self.set_gui_data_from_internal_data(origin="add_state")
@@ -380,38 +382,29 @@ class ActionConfigWidget(QMainWindow):
             self.treeView_overview.setCurrentIndex(index)
 
         else: #-> save new state input
-            addState_name_value = self.lineEdit_addState_name.text()
+            self.set_internal_data_from_gui_data(origin="add_state")
 
-            # -> basic action name not yet used
-            if not self.check_state_name_present_in_fsm_states(addState_name_value):
-                self.label_add_state_name_error.clear()
-                self.set_internal_data_from_gui_data(origin="add_state")
+            # Get the rows of the parents of the current index
+            rows, main_parent = self.get_rows_to_main_parent_index(self.get_current_index())
 
-                # Get the rows of the parents of the current index
-                rows, main_parent = self.get_rows_to_main_parent_index(self.get_current_index())
+            # Get the number of children (states) that the current index (the fsm) has
+            current_index = self.get_current_index()
+            current_index_nr_children = 0
+            while child_index(current_index, current_index_nr_children).isValid():
+                current_index_nr_children += 1
+            rows.append(current_index_nr_children)
 
-                # Get the number of children (states) that the current index (the fsm) has
-                current_index = self.get_current_index()
-                current_index_nr_children = 0
-                while child_index(current_index, current_index_nr_children).isValid():
-                    current_index_nr_children += 1
-                rows.append(current_index_nr_children)
+            # Reset the treeView overview
+            self.reset_treeView_overview()
 
-                # Reset the treeView overview
-                self.reset_treeView_overview()
+            # Go back in the tree to the next location of the original current index
+            index = main_parent
+            for row in rows:
+                index = child_index(index, row)
+            self.treeView_overview.setCurrentIndex(index)
 
-                # Go back in the tree to the next location of the original current index
-                index = main_parent
-                for row in rows:
-                    index = child_index(index, row)
-                self.treeView_overview.setCurrentIndex(index)
-
-                # Update the data
-                self.update_signal = True
-
-            else: # -> basic action used
-                self.label_add_state_name_error.setText('Name already used. Please choose another name')
-                return
+            # Update the data
+            self.update_signal = True
 
             self.stackedWidget_newAction_addState.setCurrentIndex(1)
 
@@ -999,6 +992,8 @@ class ActionConfigWidget(QMainWindow):
     # Set GUI data from internal data
     def set_gui_data_from_internal_data(self, origin):
         internal_data_entry_level = self.get_internal_data_entry_level()
+        self.label_new_action_name_error.clear()
+        self.label_add_state_name_error.clear()
 
         if origin == "add_action":
             # if selected action is no state machine(fsm) then refill new action window
@@ -1224,6 +1219,7 @@ class ActionConfigWidget(QMainWindow):
                     counter += 1
 
     def clear_new_action_input(self):
+        self.label_new_action_name_error.clear()
         self.lineEdit_newAction_name.clear()
         # fsm
         self.radioButton_newAction_fsm.setChecked(False)
@@ -1326,15 +1322,23 @@ class ActionConfigWidget(QMainWindow):
                 new_data[k] = v
         return new_data
 
-    def check_state_name_present_in_fsm_states(self, state_name):
-        current_index = self.get_current_index()
+    # message if the name in the form cannot be saved, otherwise an empty text
+    def name_error(self, name, origin):
+        if not name.strip():
+            return 'Please enter a name'
 
-        # Check if the state name is already used in the selected fsm
-        i_child = 0
-        state_name_found = False
-        while child_index(current_index, i_child, 1).isValid():
-            if child_index(current_index, i_child, 1).data() == state_name:
-                state_name_found = True
-                break
-            i_child += 1
-        return state_name_found
+        changed_entry = self.get_internal_data_entry_level() if self.update_signal else None
+        if origin == "add_action":
+            entries = self.internal_data
+        elif self.update_signal:
+            # the states next to the changed one
+            rows_parents, main_parent = self.get_rows_to_main_parent_index(self.get_current_index())
+            entries = self.internal_data[main_parent.row()]['states']
+            for row in rows_parents[:-1]:
+                entries = entries[row]['states']
+        else:
+            entries = self.get_internal_data_entry_level()['states']
+
+        if any(entry is not changed_entry and entry['name'] == name for entry in entries):
+            return 'Name already used. Please choose another name'
+        return ''
