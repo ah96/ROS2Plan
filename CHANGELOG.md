@@ -59,6 +59,8 @@ Ported from `lyrical`, where they are tested. **Not yet built or tested on Jazzy
   `last_update_client`.
 - **Action configuration window could not load a configuration file.** It still used `has_key`,
   which Python 3 no longer has, also for printing a state machine and for opening a state.
+- **Action configuration window failed on an action without `parameter_values`**, which is optional in
+  the configuration file.
 
 ## [2.0.0] — 2026-08-04
 

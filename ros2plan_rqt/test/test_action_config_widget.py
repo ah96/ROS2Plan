@@ -39,6 +39,10 @@ actions:
         interface_type: service
         default_service: /clear_costmap
         default_service_type: std_srvs/Empty
+  - name: dock
+    interface_type: actionlib
+    default_actionlib_topic: /dock_robot
+    default_actionlib_msg_type: nav2_msgs/DockRobot
 """
 
 
@@ -67,7 +71,7 @@ def _select(widget, *rows):
 
 
 def test_import_fills_the_overview_with_the_states(widget):
-    assert widget.model_overview.rowCount() == 2
+    assert widget.model_overview.rowCount() == 3
     assert widget.model_overview.item(0).rowCount() == 0
     assert widget.model_overview.item(1).rowCount() == 3
 
@@ -101,3 +105,24 @@ def test_open_state_without_transitions(widget):
     _select(widget, 1, 2)
     widget._handle_overview_doubleClicked()
     assert widget.lineEdit_addState_service_transition_suceeded_toState.text() == ''
+
+
+@pytest.mark.parametrize('rows, kind', [((0,), 'service'), ((2,), 'actionlib'),
+                                        ((1, 0), 'service'), ((1, 1), 'actionlib')])
+def test_parameter_row_of_an_entry_without_parameter_values(widget, rows, kind):
+    _select(widget, *rows)
+    widget._handle_overview_doubleClicked()
+    assert widget.view_model.rowCount() == 0
+
+    popup = getattr(widget, 'popup_' + kind)
+    popup.param_values_data.append({'values': ['wp0']})
+    widget._handle_popup_save()
+    assert widget.view_model.rowCount() == 1
+
+    widget.tableView.selectRow(0)
+    getattr(widget, '_handle_tableView_{}_doubleClicked'.format(kind))()
+    assert popup.isVisible()
+    popup.close()
+
+    widget._handle_tableView_delete()
+    assert widget.view_model.rowCount() == 0

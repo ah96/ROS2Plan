@@ -999,7 +999,7 @@ class ActionConfigWidget(QMainWindow):
                     self.lineEdit_newAction_actionlib_pddlParam.setText("")
                 else:
                     self.lineEdit_newAction_actionlib_pddlParam.setText(yaml.dump(pddl_parameters)[1:-2])
-                param_values = internal_data_entry_level['parameter_values']
+                param_values = internal_data_entry_level.setdefault('parameter_values', [])
                 self.tableView = self.tableView_newAction_actionlib_paramValues
                 self.tableView.selectionModel().reset()
                 self.tableView_model_newAction_actionlib.removeRows(0, self.tableView_model_newAction_actionlib.rowCount())
@@ -1032,7 +1032,7 @@ class ActionConfigWidget(QMainWindow):
                     self.lineEdit_newAction_service_pddlParam.setText("")
                 else:
                     self.lineEdit_newAction_service_pddlParam.setText(yaml.dump(pddl_parameters)[1:-2])
-                param_values = internal_data_entry_level['parameter_values']
+                param_values = internal_data_entry_level.setdefault('parameter_values', [])
                 self.tableView = self.tableView_newAction_service_paramValues
                 self.tableView.selectionModel().reset()
                 self.tableView_model_newAction_service.removeRows(0, self.tableView_model_newAction_service.rowCount())
@@ -1069,7 +1069,7 @@ class ActionConfigWidget(QMainWindow):
                     self.lineEdit_addState_actionlib_pddlParam.setText("")
                 else:
                     self.lineEdit_addState_actionlib_pddlParam.setText(yaml.dump(pddl_parameters)[1:-2])
-                param_values = internal_data_entry_level.get('parameter_values', [])
+                param_values = internal_data_entry_level.setdefault('parameter_values', [])
                 self.tableView = self.tableView_addState_actionlib_paramValues
                 self.tableView_model_addState_actionlib.removeRows(0, self.tableView_model_addState_actionlib.rowCount())
                 self.view_model = self.tableView_model_addState_actionlib
@@ -1126,7 +1126,7 @@ class ActionConfigWidget(QMainWindow):
                     self.lineEdit_addState_service_pddlParam.setText("")
                 else:
                     self.lineEdit_addState_service_pddlParam.setText(yaml.dump(pddl_parameters)[1:-2])
-                param_values = internal_data_entry_level.get('parameter_values', [])
+                param_values = internal_data_entry_level.setdefault('parameter_values', [])
                 self.tableView = self.tableView_addState_service_paramValues
                 self.tableView_model_addState_service.removeRows(0, self.tableView_model_addState_service.rowCount())
                 self.view_model = self.tableView_model_addState_service
