@@ -8,6 +8,16 @@ from python_qt_binding.QtGui import QStandardItem, QStandardItemModel, QPixmap
 from python_qt_binding.QtWidgets import QMainWindow, QAbstractItemView, QFileDialog
 
 
+# a list as text for an input line, without its brackets: [wp0, wp1] becomes "wp0, wp1"
+def list_to_text(values):
+    return yaml.dump(values, default_flow_style=True, width=float('inf'))[1:-2]
+
+
+# child of an index in the overview (Qt 6 has no QModelIndex.child)
+def child_index(index, row, column=0):
+    return index.model().index(row, column, index)
+
+
 #Popup window for actionlib param settings
 class popupActionlibWidget(QMainWindow):
     def __init__(self):
@@ -26,10 +36,10 @@ class popupActionlibWidget(QMainWindow):
     # save input callback function
     def _handle_popup_save(self):
         self.close()
-        values = yaml.load('[' + self.lineEdit_popup_actionlib_values.text() + ']')
+        values = yaml.safe_load('[' + self.lineEdit_popup_actionlib_values.text() + ']')
         actionlib_msgType = self.lineEdit_popup_actionlib_msgType.text()
         actionlib_topic = self.lineEdit_popup_actionlib_topic.text()
-        actionlib_goal = yaml.load(self.textEdit_popup_actionlib_goal.toPlainText())
+        actionlib_goal = yaml.safe_load(self.textEdit_popup_actionlib_goal.toPlainText())
         fill = {'values': values,
                 'actionlib_msg_type': actionlib_msgType,
                 'actionlib_topic': actionlib_topic,
@@ -77,11 +87,11 @@ class popupServiceWidget(QMainWindow):
     # save input callback function
     def _handle_popup_save(self):
         self.close()
-        values = yaml.load('[' + self.lineEdit_popup_service_values.text() + ']')
+        values = yaml.safe_load('[' + self.lineEdit_popup_service_values.text() + ']')
         service_type = self.lineEdit_popup_service_type.text()
         service = self.lineEdit_popup_service.text()
-        service_request = yaml.load(self.textEdit_popup_service_request.toPlainText())
-        service_response = yaml.load(self.textEdit_popup_service_response.toPlainText())
+        service_request = yaml.safe_load(self.textEdit_popup_service_request.toPlainText())
+        service_response = yaml.safe_load(self.textEdit_popup_service_response.toPlainText())
         fill = {'values': values,
                 'service_type': service_type,
                 'service': service,
@@ -304,7 +314,7 @@ class ActionConfigWidget(QMainWindow):
             # Reset the current index
             index = main_parent
             for row in rows:
-                index = index.child(row, 0)
+                index = child_index(index, row)
             self.treeView_overview.setCurrentIndex(index)
 
         else: #Save new action
@@ -349,7 +359,7 @@ class ActionConfigWidget(QMainWindow):
             # Go back and set the index
             index = main_parent
             for row in rows:
-                index = index.child(row, 0)
+                index = child_index(index, row)
             self.treeView_overview.setCurrentIndex(index)
 
         else: #-> save new state input
@@ -365,7 +375,7 @@ class ActionConfigWidget(QMainWindow):
                 # Get the number of children (states) that the current index (the fsm) has
                 current_index = self.get_current_index()
                 current_index_nr_children = 0
-                while current_index.child(current_index_nr_children, 0).isValid():
+                while child_index(current_index, current_index_nr_children).isValid():
                     current_index_nr_children += 1
                 rows.append(current_index_nr_children)
 
@@ -375,7 +385,7 @@ class ActionConfigWidget(QMainWindow):
                 # Go back in the tree to the next location of the original current index
                 index = main_parent
                 for row in rows:
-                    index = index.child(row, 0)
+                    index = child_index(index, row)
                 self.treeView_overview.setCurrentIndex(index)
 
                 # Update the data
@@ -450,13 +460,13 @@ class ActionConfigWidget(QMainWindow):
         rows.reverse()
         current_index = main_parent
         for row in rows:
-            if current_index.child(row, 0).isValid():
+            if child_index(current_index, row).isValid():
                 # Get the index of the element from the row at which the deleted element was
-                current_index = current_index.child(row, 0)
-            elif current_index.child(row - 1, 0).isValid():
+                current_index = child_index(current_index, row)
+            elif child_index(current_index, row - 1).isValid():
                 # Get the index of the element from the row above from that where the deleted element was. This
                 # is relevant when the deleted element was the last child from that level.
-                current_index = current_index.child(row - 1, 0)
+                current_index = child_index(current_index, row - 1)
             elif current_index.isValid():
                 # Get the parent if the deleted element was the only child
                 current_index = current_index
@@ -489,7 +499,7 @@ class ActionConfigWidget(QMainWindow):
         if values is None:
             self.popup_actionlib.lineEdit_popup_actionlib_values.setText("")
         else:
-            self.popup_actionlib.lineEdit_popup_actionlib_values.setText(yaml.dump(values)[1:-2])
+            self.popup_actionlib.lineEdit_popup_actionlib_values.setText(list_to_text(values))
         self.popup_actionlib.lineEdit_popup_actionlib_msgType.setText(refill_list.get('actionlib_msg_type', ''))
         self.popup_actionlib.lineEdit_popup_actionlib_topic.setText(refill_list.get('actionlib_topic', ''))
         actionlib_goal = refill_list.get('actionlib_goal', '')
@@ -513,7 +523,7 @@ class ActionConfigWidget(QMainWindow):
         if values is None:
             self.popup_service.lineEdit_popup_service_values.setText("")
         else:
-            self.popup_service.lineEdit_popup_service_values.setText(yaml.dump(values)[1:-2])
+            self.popup_service.lineEdit_popup_service_values.setText(list_to_text(values))
         self.popup_service.lineEdit_popup_service_type.setText(refill_list.get('service_type', ''))
         self.popup_service.lineEdit_popup_service.setText(refill_list.get('service', ''))
         service_request = refill_list.get('service_request', '')
@@ -752,8 +762,8 @@ class ActionConfigWidget(QMainWindow):
                 interfaceType_value = 'actionlib'
                 default_msgType_value = self.lineEdit_newAction_default_actionlib_msgType.text()
                 default_topic_value = self.lineEdit_newAction_default_actionlib_topic.text()
-                default_goal_value = yaml.load(self.textEdit_newAction_default_actionlib_goal.toPlainText())
-                pddl_param_value = yaml.load('[' + self.lineEdit_newAction_actionlib_pddlParam.text() + ']')
+                default_goal_value = yaml.safe_load(self.textEdit_newAction_default_actionlib_goal.toPlainText())
+                pddl_param_value = yaml.safe_load('[' + self.lineEdit_newAction_actionlib_pddlParam.text() + ']')
                 fill = {'name': newAction_name_value,
                         'interface_type': interfaceType_value,
                         'default_actionlib_msg_type': default_msgType_value,
@@ -770,9 +780,9 @@ class ActionConfigWidget(QMainWindow):
                 interfaceType_value = 'service'
                 default_type_value = self.lineEdit_newAction_default_service_type.text()
                 default_service = self.lineEdit_newAction_default_service.text()
-                default_service_request = yaml.load(self.textEdit_newAction_default_service_request.toPlainText())
-                default_service_response = yaml.load(self.textEdit_newAction_default_service_response.toPlainText())
-                pddl_param_value = yaml.load('[' + self.lineEdit_newAction_service_pddlParam.text() + ']')
+                default_service_request = yaml.safe_load(self.textEdit_newAction_default_service_request.toPlainText())
+                default_service_response = yaml.safe_load(self.textEdit_newAction_default_service_response.toPlainText())
+                pddl_param_value = yaml.safe_load('[' + self.lineEdit_newAction_service_pddlParam.text() + ']')
                 fill = {'name': newAction_name_value,
                         'interface_type': interfaceType_value,
                         'default_service_type': default_type_value,
@@ -804,8 +814,8 @@ class ActionConfigWidget(QMainWindow):
                 interfaceType_value = 'actionlib'
                 default_msgType_value = self.lineEdit_addState_default_actionlib_msgType.text()
                 default_topic_value = self.lineEdit_addState_default_actionlib_topic.text()
-                default_goal_value = yaml.load(self.textEdit_addState_default_actionlib_goal.toPlainText())
-                pddl_param_value = yaml.load('[' + self.lineEdit_addState_actionlib_pddlParam.text() + ']')
+                default_goal_value = yaml.safe_load(self.textEdit_addState_default_actionlib_goal.toPlainText())
+                pddl_param_value = yaml.safe_load('[' + self.lineEdit_addState_actionlib_pddlParam.text() + ']')
                 succeeded_tostate = self.lineEdit_addState_actionlib_transition_suceeded_toState.text()
                 succeeded_effects = self.lineEdit_addState_actionlib_transition_suceeded_effect.text()
                 failed1_tostate = self.lineEdit_addState_actionlib_transition_failed1_toState.text()
@@ -843,9 +853,9 @@ class ActionConfigWidget(QMainWindow):
                 interfaceType_value = 'service'
                 default_type_value = self.lineEdit_addState_default_service_type.text()
                 default_service = self.lineEdit_addState_default_service.text()
-                default_service_request = yaml.load(self.textEdit_addState_default_service_request.toPlainText())
-                default_service_response = yaml.load(self.textEdit_addState_default_service_response.toPlainText())
-                pddl_param_value = yaml.load('[' + self.lineEdit_addState_service_pddlParam.text() + ']')
+                default_service_request = yaml.safe_load(self.textEdit_addState_default_service_request.toPlainText())
+                default_service_response = yaml.safe_load(self.textEdit_addState_default_service_response.toPlainText())
+                pddl_param_value = yaml.safe_load('[' + self.lineEdit_addState_service_pddlParam.text() + ']')
                 succeeded_tostate = self.lineEdit_addState_service_transition_suceeded_toState.text()
                 succeeded_effects = self.lineEdit_addState_service_transition_suceeded_effect.text()
                 failed1_tostate = self.lineEdit_addState_service_transition_failed1_toState.text()
@@ -897,8 +907,8 @@ class ActionConfigWidget(QMainWindow):
                 internal_data_entry_level['interface_type'] = 'actionlib'
                 internal_data_entry_level['default_actionlib_msg_type'] = self.lineEdit_newAction_default_actionlib_msgType.text()
                 internal_data_entry_level['default_actionlib_topic'] = self.lineEdit_newAction_default_actionlib_topic.text()
-                internal_data_entry_level['default_actionlib_goal'] = yaml.load(self.textEdit_newAction_default_actionlib_goal.toPlainText())
-                internal_data_entry_level['pddl_parameters'] = yaml.load('[' + self.lineEdit_newAction_actionlib_pddlParam.text() + ']')
+                internal_data_entry_level['default_actionlib_goal'] = yaml.safe_load(self.textEdit_newAction_default_actionlib_goal.toPlainText())
+                internal_data_entry_level['pddl_parameters'] = yaml.safe_load('[' + self.lineEdit_newAction_actionlib_pddlParam.text() + ']')
                 internal_data_entry_level['parameter_values'] = self.popup_actionlib.param_values_data
                 self.stackedWidget_newAction_setting.setCurrentIndex(0)
 
@@ -907,9 +917,9 @@ class ActionConfigWidget(QMainWindow):
                 internal_data_entry_level['interface_type'] = 'service'
                 internal_data_entry_level['default_service_type'] = self.lineEdit_newAction_default_service_type.text()
                 internal_data_entry_level['default_service'] = self.lineEdit_newAction_default_service.text()
-                internal_data_entry_level['default_service_request'] = yaml.load(self.textEdit_newAction_default_service_request.toPlainText())
-                internal_data_entry_level['default_service_response'] = yaml.load(self.textEdit_newAction_default_service_response.toPlainText())
-                internal_data_entry_level['pddl_parameters'] = yaml.load('[' + self.lineEdit_newAction_service_pddlParam.text() + ']')
+                internal_data_entry_level['default_service_request'] = yaml.safe_load(self.textEdit_newAction_default_service_request.toPlainText())
+                internal_data_entry_level['default_service_response'] = yaml.safe_load(self.textEdit_newAction_default_service_response.toPlainText())
+                internal_data_entry_level['pddl_parameters'] = yaml.safe_load('[' + self.lineEdit_newAction_service_pddlParam.text() + ']')
                 internal_data_entry_level['parameter_values'] = self.popup_service.param_values_data
                 self.stackedWidget_newAction_setting.setCurrentIndex(1)
 
@@ -926,12 +936,12 @@ class ActionConfigWidget(QMainWindow):
                 internal_data_entry_level['interface_type'] = 'actionlib'
                 internal_data_entry_level['default_actionlib_msg_type'] = self.lineEdit_addState_default_actionlib_msgType.text()
                 internal_data_entry_level['default_actionlib_topic'] = self.lineEdit_addState_default_actionlib_topic.text()
-                internal_data_entry_level['default_actionlib_goal'] = yaml.load(self.textEdit_addState_default_actionlib_goal.toPlainText())
-                internal_data_entry_level['pddl_parameters'] = yaml.load('[' + self.lineEdit_addState_actionlib_pddlParam.text() + ']')
+                internal_data_entry_level['default_actionlib_goal'] = yaml.safe_load(self.textEdit_addState_default_actionlib_goal.toPlainText())
+                internal_data_entry_level['pddl_parameters'] = yaml.safe_load('[' + self.lineEdit_addState_actionlib_pddlParam.text() + ']')
                 internal_data_entry_level['parameter_values'] = self.popup_actionlib.param_values_data
                 success1 = {'to_state': self.lineEdit_addState_actionlib_transition_suceeded_toState.text(),
                             'effects': self.lineEdit_addState_actionlib_transition_suceeded_effect.text()}
-                internal_data_entry_level['transitions']['succeeded'] = []
+                internal_data_entry_level.setdefault('transitions', {})['succeeded'] = []
                 internal_data_entry_level['transitions']['succeeded'].append(success1)
                 failed1 = {'to_state': self.lineEdit_addState_actionlib_transition_failed1_toState.text(),
                             'effects': self.lineEdit_addState_actionlib_transition_failed1_effect.text()}
@@ -947,15 +957,15 @@ class ActionConfigWidget(QMainWindow):
                 internal_data_entry_level['interface_type'] = 'service'
                 internal_data_entry_level['default_service_type'] = self.lineEdit_addState_default_service_type.text()
                 internal_data_entry_level['default_service'] = self.lineEdit_addState_default_service.text()
-                internal_data_entry_level['default_service_request'] = yaml.load(
+                internal_data_entry_level['default_service_request'] = yaml.safe_load(
                     self.textEdit_addState_default_service_request.toPlainText())
-                internal_data_entry_level['default_service_response'] = yaml.load(
+                internal_data_entry_level['default_service_response'] = yaml.safe_load(
                     self.textEdit_addState_default_service_response.toPlainText())
-                internal_data_entry_level['pddl_parameters'] = yaml.load('[' + self.lineEdit_addState_service_pddlParam.text() + ']')
+                internal_data_entry_level['pddl_parameters'] = yaml.safe_load('[' + self.lineEdit_addState_service_pddlParam.text() + ']')
                 internal_data_entry_level['parameter_values'] = self.popup_service.param_values_data
                 success1 = {'to_state': self.lineEdit_addState_service_transition_suceeded_toState.text(),
                             'effects': self.lineEdit_addState_service_transition_suceeded_effect.text()}
-                internal_data_entry_level['transitions']['succeeded'] = []
+                internal_data_entry_level.setdefault('transitions', {})['succeeded'] = []
                 internal_data_entry_level['transitions']['succeeded'].append(success1)
                 failed1 = {'to_state': self.lineEdit_addState_service_transition_failed1_toState.text(),
                            'effects': self.lineEdit_addState_service_transition_failed1_effect.text()}
@@ -998,7 +1008,7 @@ class ActionConfigWidget(QMainWindow):
                 if pddl_parameters is None:
                     self.lineEdit_newAction_actionlib_pddlParam.setText("")
                 else:
-                    self.lineEdit_newAction_actionlib_pddlParam.setText(yaml.dump(pddl_parameters)[1:-2])
+                    self.lineEdit_newAction_actionlib_pddlParam.setText(list_to_text(pddl_parameters))
                 param_values = internal_data_entry_level.setdefault('parameter_values', [])
                 self.tableView = self.tableView_newAction_actionlib_paramValues
                 self.tableView.selectionModel().reset()
@@ -1031,7 +1041,7 @@ class ActionConfigWidget(QMainWindow):
                 if pddl_parameters is None:
                     self.lineEdit_newAction_service_pddlParam.setText("")
                 else:
-                    self.lineEdit_newAction_service_pddlParam.setText(yaml.dump(pddl_parameters)[1:-2])
+                    self.lineEdit_newAction_service_pddlParam.setText(list_to_text(pddl_parameters))
                 param_values = internal_data_entry_level.setdefault('parameter_values', [])
                 self.tableView = self.tableView_newAction_service_paramValues
                 self.tableView.selectionModel().reset()
@@ -1068,7 +1078,7 @@ class ActionConfigWidget(QMainWindow):
                 if pddl_parameters is None:
                     self.lineEdit_addState_actionlib_pddlParam.setText("")
                 else:
-                    self.lineEdit_addState_actionlib_pddlParam.setText(yaml.dump(pddl_parameters)[1:-2])
+                    self.lineEdit_addState_actionlib_pddlParam.setText(list_to_text(pddl_parameters))
                 param_values = internal_data_entry_level.setdefault('parameter_values', [])
                 self.tableView = self.tableView_addState_actionlib_paramValues
                 self.tableView_model_addState_actionlib.removeRows(0, self.tableView_model_addState_actionlib.rowCount())
@@ -1125,7 +1135,7 @@ class ActionConfigWidget(QMainWindow):
                 if pddl_parameters is None:
                     self.lineEdit_addState_service_pddlParam.setText("")
                 else:
-                    self.lineEdit_addState_service_pddlParam.setText(yaml.dump(pddl_parameters)[1:-2])
+                    self.lineEdit_addState_service_pddlParam.setText(list_to_text(pddl_parameters))
                 param_values = internal_data_entry_level.setdefault('parameter_values', [])
                 self.tableView = self.tableView_addState_service_paramValues
                 self.tableView_model_addState_service.removeRows(0, self.tableView_model_addState_service.rowCount())
@@ -1263,7 +1273,7 @@ class ActionConfigWidget(QMainWindow):
         for param_value in param_values:  # go through the umber of parameter sets
             text = ""
             if param_value['values'] is not None:
-                text += yaml.dump(param_value['values'])[1:-2]
+                text += list_to_text(param_value['values'])
             it = QStandardItem(text)
             self.view_model.appendRow(it)  # append text with corresponding number i for each seat on tableview
 
@@ -1302,8 +1312,8 @@ class ActionConfigWidget(QMainWindow):
         # Check if the state name is already used in the selected fsm
         i_child = 0
         state_name_found = False
-        while current_index.child(i_child, 1).isValid():
-            if current_index.child(i_child, 1) == state_name:
+        while child_index(current_index, i_child, 1).isValid():
+            if child_index(current_index, i_child, 1) == state_name:
                 state_name_found = True
                 break
             i_child += 1
