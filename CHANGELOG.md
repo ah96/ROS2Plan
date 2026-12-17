@@ -37,6 +37,17 @@ Humble build continues on the `humble` branch.
   past the end of every attribute string).
 - **Test fixtures `test/pddl/amazon/problem.pddl` and `test/pddl/untyped/problem.pddl` were
   never committed** — `.gitignore` excluded every `problem.pddl`. Fixtures are now exempt.
+- **Sensing and action interfaces crashed at their first call to the knowledge base**
+  (`Executor is already spinning`). They called services from callbacks with
+  `rclpy.spin_until_future_complete()`, which spins the global executor a second time. Service
+  calls now go through a node with an executor of its own.
+- **Sensing interface refused numeric functions.** The knowledge base sends an empty answer, not
+  none, for a name that is not a predicate, so the functions were never looked up.
+- **Python action interface failed on every action effect**: it read `is_sensed` from the predicate
+  instead of from the service response.
+- **Plan dispatchers crashed when they were shut down during a plan** (exit -6, or -11 for a plan
+  started through the action server). Waiting for a service throws after shutdown, and the thread
+  of the action server outlived the node.
 
 ## [2.0.0] — 2026-08-04
 

@@ -23,6 +23,8 @@ from ros2plan_knowledge_msgs.srv import (
 from ros2plan_knowledge_msgs.msg import KnowledgeItem, StatusUpdate
 from diagnostic_msgs.msg import KeyValue
 
+from .service_caller import ServiceCaller
+
 
 class Ros2planSensing(Node):
 
@@ -42,11 +44,9 @@ class Ros2planSensing(Node):
         self.knowledge_base = self.get_parameter('knowledge_base').value
         kb = self.knowledge_base
 
-        # Satellite node for blocking service calls from background threads.
-        # use_global_arguments=False keeps the name below: launch_ros passes the node name
-        # as a process-wide `-r __node:=` remap, which would otherwise rename this node too
-        # and leave two nodes sharing one name in the graph.
-        self._svc_node = Node('ros2plan_sensing_svc_node', use_global_arguments=False)
+        # Services are called from the timer of this node and from the polling thread.
+        self._caller = ServiceCaller('ros2plan_sensing_svc_node')
+        self._svc_node = self._caller.node
 
         self._update_kb_client = self._svc_node.create_client(
             KnowledgeUpdateServiceArray, kb + '/update_array')
@@ -175,9 +175,7 @@ class Ros2planSensing(Node):
     def _call_service(self, client, request, timeout_sec=5.0):
         if not client.wait_for_service(timeout_sec=timeout_sec):
             return None
-        future = client.call_async(request)
-        rclpy.spin_until_future_complete(self._svc_node, future, timeout_sec=timeout_sec)
-        return future.result() if future.done() else None
+        return self._caller.call(client, request, timeout_sec)
 
     # ======================== #
     # parameter loading        #
@@ -188,7 +186,9 @@ class Ros2planSensing(Node):
         req = GetDomainPredicateDetailsService.Request()
         req.name = predicate_name
         ret = self._call_service(self._get_predicates_client, req)
-        if ret:
+        # For a name that is not a predicate the knowledge base still answers, with an empty
+        # predicate, so the name has to be checked before looking among the functions.
+        if ret and ret.predicate.name:
             kb_info = ret.predicate
         else:
             kb_info = self.get_function_params(predicate_name)
@@ -486,14 +486,12 @@ class Ros2planSensing(Node):
 
                 req = eval(python_string, globals(), locals())
 
-                future = self.service_clients[i].call_async(req)
-                rclpy.spin_until_future_complete(self._svc_node, future, timeout_sec=10.0)
-                if not future.done() or future.result() is None:
+                res = self._caller.call(self.service_clients[i], req, timeout_sec=10.0)
+                if res is None:
                     self.get_logger().error(
                         'KCL: (Ros2planSensing) Service call failed for %s' % pred_name)
                     continue
 
-                res = future.result()
                 self.last_called_time[i] = now
 
                 if self.response_process_src[i]:

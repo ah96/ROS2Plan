@@ -5,6 +5,9 @@
 #ifndef KCL_dispatcher
 #define KCL_dispatcher
 
+#include <mutex>
+#include <thread>
+
 #include <rclcpp/rclcpp.hpp>
 #include <rclcpp_action/rclcpp_action.hpp>
 
@@ -67,7 +70,14 @@ namespace KCL_ros2plan
                              std::shared_ptr<ReqT> req,
                              std::shared_ptr<ResT>& res)
         {
-            if (!client->wait_for_service(std::chrono::seconds(5))) return false;
+            // Once the node is being shut down, waiting for a service throws instead of returning
+            // false. No service can be called any more, so this counts as a failed call.
+            try {
+                if (!rclcpp::ok() || !client->wait_for_service(std::chrono::seconds(5))) return false;
+            } catch (const std::exception&) {
+                if (rclcpp::ok()) throw;
+                return false;
+            }
             auto future = client->async_send_request(req);
             auto status = future.wait_for(std::chrono::seconds(5));
             if (status != std::future_status::ready) return false;
@@ -81,6 +91,9 @@ namespace KCL_ros2plan
         bool as_active_;
         std::shared_ptr<GoalHandleNonBlockingDispatch> current_goal_handle_;
         std::mutex as_mutex_;
+        std::thread action_thread_;
+
+        void acceptGoal(std::shared_ptr<GoalHandleNonBlockingDispatch> goal_handle);
 
     public:
         explicit PlanDispatcher(const std::string& node_name);
@@ -100,6 +113,10 @@ namespace KCL_ros2plan
             std::shared_ptr<ros2plan_dispatch_msgs::srv::DispatchService::Response> res);
 
         void dispatchPlanActionlib(std::shared_ptr<GoalHandleNonBlockingDispatch> goal_handle);
+
+        /* waits for a dispatch that was started through the action server. To be called after the
+           executor has ended and before the node is destroyed, since the dispatch uses the node. */
+        void joinActionThread();
 
         void publishFeedback(const ros2plan_dispatch_msgs::msg::ActionFeedback& fb);
 

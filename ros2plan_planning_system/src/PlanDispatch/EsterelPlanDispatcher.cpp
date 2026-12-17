@@ -358,6 +358,7 @@ int main(int argc, char **argv) {
     rclcpp::executors::MultiThreadedExecutor exec;
     exec.add_node(node);
     exec.spin();
+    node->joinActionThread();
     rclcpp::shutdown();
     return 0;
 }
