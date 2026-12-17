@@ -18,6 +18,23 @@ def child_index(index, row, column=0):
     return index.model().index(row, column, index)
 
 
+# put back the empty fields that the export leaves out, since the window reads all of them
+def restore_empties(entries):
+    for entry in entries:
+        if entry.get('interface_type') == 'fsm':
+            entry['states'] = entry.get('states') or []
+            restore_empties(entry['states'])
+        if 'transitions' in entry:
+            entry['transitions'] = entry['transitions'] or {}
+            for result in ('succeeded', 'failed'):
+                entry['transitions'][result] = entry['transitions'].get(result) or []
+                for transition in entry['transitions'][result]:
+                    transition.setdefault('to_state', '')
+                    transition.setdefault('effects', '')
+        for param_value in entry.get('parameter_values') or []:
+            param_value.setdefault('values', [])
+
+
 #Popup window for actionlib param settings
 class popupActionlibWidget(QMainWindow):
     def __init__(self):
@@ -367,6 +384,7 @@ class ActionConfigWidget(QMainWindow):
 
             # -> basic action name not yet used
             if not self.check_state_name_present_in_fsm_states(addState_name_value):
+                self.label_add_state_name_error.clear()
                 self.set_internal_data_from_gui_data(origin="add_state")
 
                 # Get the rows of the parents of the current index
@@ -392,8 +410,8 @@ class ActionConfigWidget(QMainWindow):
                 self.update_signal = True
 
             else: # -> basic action used
-                #ToDo
-                print("Name already exitent. Please give action a new name")
+                self.label_add_state_name_error.setText('Name already used. Please choose another name')
+                return
 
             self.stackedWidget_newAction_addState.setCurrentIndex(1)
 
@@ -626,6 +644,7 @@ class ActionConfigWidget(QMainWindow):
         if len(config_file[0]) > 0:
             with open(config_file[0], 'r') as stream:
                 self.internal_data = yaml.safe_load(stream)["actions"]
+            restore_empties(self.internal_data)
 
             self.treeView_overview.blockSignals(True)
             self.treeView_overview.selectionModel().reset()
@@ -1229,6 +1248,7 @@ class ActionConfigWidget(QMainWindow):
         self.tableView_model_newAction_service.removeRows(0, self.tableView_model_newAction_service.rowCount())
 
     def clear_add_state_input(self):
+        self.label_add_state_name_error.clear()
         self.lineEdit_addState_name.clear()
 
         # fsm
@@ -1313,7 +1333,7 @@ class ActionConfigWidget(QMainWindow):
         i_child = 0
         state_name_found = False
         while child_index(current_index, i_child, 1).isValid():
-            if child_index(current_index, i_child, 1) == state_name:
+            if child_index(current_index, i_child, 1).data() == state_name:
                 state_name_found = True
                 break
             i_child += 1
