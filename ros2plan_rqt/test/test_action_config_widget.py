@@ -277,3 +277,72 @@ def test_state_name_is_used_only_once(widget):
     widget._handle_add_state_save()
     assert len(widget.internal_data[1]['states']) == 4
     assert widget.label_add_state_name_error.text() == ''
+
+
+def _names(entries):
+    return [entry['name'] for entry in entries]
+
+
+@pytest.mark.parametrize('name', ['', ' ', 'clear_costmap'])
+def test_action_needs_a_name_of_its_own(widget, name):
+    before = _names(widget.internal_data)
+    widget._handle_new_action_clicked()
+    widget.lineEdit_newAction_name.setText(name)
+    widget.radioButton_newAction_fsm.setChecked(True)
+    widget._handle_new_action_save()
+    assert _names(widget.internal_data) == before
+    assert widget.label_new_action_name_error.text() != ''
+
+    _select(widget, 1)
+    widget._handle_overview_doubleClicked()
+    assert widget.label_new_action_name_error.text() == ''
+    widget.lineEdit_newAction_name.setText(name)
+    widget._handle_new_action_save()
+    assert _names(widget.internal_data) == before
+    assert widget.label_new_action_name_error.text() != ''
+
+    widget.lineEdit_newAction_name.setText('other')
+    widget._handle_new_action_save()
+    assert _names(widget.internal_data) == ['clear_costmap', 'other', 'dock']
+    assert widget.label_new_action_name_error.text() == ''
+
+
+@pytest.mark.parametrize('name', ['', ' ', 'start_state'])
+def test_state_needs_a_name_of_its_own(widget, name):
+    states = widget.internal_data[1]['states']
+    before = _names(states)
+    _select(widget, 1)
+    _add_state(widget, name)
+    assert _names(states) == before
+    assert widget.label_add_state_name_error.text() != ''
+
+    _select(widget, 1, 1)
+    widget._handle_overview_doubleClicked()
+    assert widget.label_add_state_name_error.text() == ''
+    widget.lineEdit_addState_name.setText(name)
+    widget._handle_add_state_save()
+    assert _names(states) == before
+    assert widget.label_add_state_name_error.text() != ''
+
+    widget.lineEdit_addState_name.setText('other')
+    widget._handle_add_state_save()
+    assert _names(states) == ['start_state', 'other', 'goal_state']
+    assert widget.label_add_state_name_error.text() == ''
+
+
+def test_states_of_different_state_machines_can_share_a_name(widget):
+    _select(widget, 1)
+    _add_state(widget, 'inner')
+    _select(widget, 1, 3)
+    _add_state(widget, 'move')
+    _select(widget, 1, 3, 0)
+    widget._handle_overview_doubleClicked()
+    widget._handle_add_state_save()
+    assert widget.label_add_state_name_error.text() == ''
+    assert _names(widget.internal_data[1]['states'][3]['states']) == ['move']
+
+
+def test_file_with_an_entry_without_a_name_can_be_loaded(widget, tmp_path, monkeypatch):
+    widget.internal_data[1]['states'][1]['name'] = ''
+    loaded, _ = _export_and_load(widget, tmp_path, monkeypatch)
+    assert _names(loaded.internal_data[1]['states']) == ['start_state', '', 'goal_state']
