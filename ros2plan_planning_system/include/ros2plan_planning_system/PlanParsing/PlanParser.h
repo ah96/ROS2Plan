@@ -28,7 +28,14 @@ namespace KCL_ros2plan {
                              std::shared_ptr<ReqT> req,
                              std::shared_ptr<ResT>& res)
         {
-            if (!client->wait_for_service(std::chrono::seconds(5))) return false;
+            // Once the node is being shut down, waiting for a service throws instead of returning
+            // false. No service can be called any more, so this counts as a failed call.
+            try {
+                if (!rclcpp::ok() || !client->wait_for_service(std::chrono::seconds(5))) return false;
+            } catch (const std::exception&) {
+                if (rclcpp::ok()) throw;
+                return false;
+            }
             auto future = client->async_send_request(req);
             auto status = future.wait_for(std::chrono::seconds(5));
             if (status != std::future_status::ready) return false;

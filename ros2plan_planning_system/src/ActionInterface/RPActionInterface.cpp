@@ -2,6 +2,28 @@
 
 namespace KCL_ros2plan {
 
+    namespace {
+
+        // Calls a service of the knowledge base, and asks again if there is no reply. A reply can get
+        // lost while the nodes are still discovering each other, and a single lost one would leave the
+        // action interface without its operator. Returns nullptr if no reply comes at all.
+        template<typename ClientT, typename RequestT>
+        typename ClientT::SharedResponse callUntilAnswered(
+            const rclcpp::Node::SharedPtr& node, ClientT& client,
+            const std::shared_ptr<RequestT>& request, int attempts)
+        {
+            for (int i = 0; i < attempts && rclcpp::ok(); i++) {
+                auto future = client.async_send_request(request);
+                if (rclcpp::spin_until_future_complete(node, future, std::chrono::seconds(5))
+                        == rclcpp::FutureReturnCode::SUCCESS) {
+                    return future.get();
+                }
+                client.remove_pending_request(future);
+            }
+            return nullptr;
+        }
+    }
+
     RPActionInterface::RPActionInterface(const std::string& node_name)
         : rclcpp::Node(node_name),
           action_success(false),
@@ -42,16 +64,14 @@ namespace KCL_ros2plan {
         }
         auto opReq = std::make_shared<ros2plan_knowledge_msgs::srv::GetDomainOperatorDetailsService::Request>();
         opReq->name = params.name;
-        auto opFuture = op_client->async_send_request(opReq);
         // Allow generous time: at startup several action interfaces query the knowledge base
         // concurrently while it is still parsing the domain, so responses can be delayed.
-        if (rclcpp::spin_until_future_complete(svc_node, opFuture, std::chrono::seconds(30))
-                != rclcpp::FutureReturnCode::SUCCESS) {
+        auto opRes = callUntilAnswered(svc_node, *op_client, opReq, 6);
+        if (!opRes) {
             RCLCPP_ERROR(get_logger(), "KCL: (RPActionInterface) could not call KB for operator details: %s",
                          params.name.c_str());
             return;
         }
-        auto opRes = opFuture.get();
         params = opRes->op.formula;
         op     = opRes->op;
 
@@ -82,14 +102,12 @@ namespace KCL_ros2plan {
 
             auto predReq = std::make_shared<ros2plan_knowledge_msgs::srv::GetDomainPredicateDetailsService::Request>();
             predReq->name = name;
-            auto predFuture = pred_client->async_send_request(predReq);
-            if (rclcpp::spin_until_future_complete(svc_node, predFuture, std::chrono::seconds(15))
-                    != rclcpp::FutureReturnCode::SUCCESS) {
+            auto predRes = callUntilAnswered(svc_node, *pred_client, predReq, 3);
+            if (!predRes) {
                 RCLCPP_ERROR(get_logger(), "KCL: (RPActionInterface) could not call KB for predicate details: %s",
                              name.c_str());
                 return;
             }
-            auto predRes = predFuture.get();
             if (predRes->is_sensed) {
                 sensed_predicates.insert(std::make_pair(name, predRes->predicate));
             } else {

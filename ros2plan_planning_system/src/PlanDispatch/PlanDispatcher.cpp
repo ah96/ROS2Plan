@@ -57,7 +57,7 @@ namespace KCL_ros2plan {
                 return rclcpp_action::CancelResponse::ACCEPT;
             },
             [this](std::shared_ptr<GoalHandleNonBlockingDispatch> gh) {
-                std::thread([this, gh]() { dispatchPlanActionlib(gh); }).detach();
+                acceptGoal(gh);
             });
 
         // Services
@@ -129,6 +129,32 @@ namespace KCL_ros2plan {
         reset();
         res->success = success;
         res->goal_achieved = goalAchieved();
+    }
+
+    void PlanDispatcher::acceptGoal(std::shared_ptr<GoalHandleNonBlockingDispatch> goal_handle) {
+        bool busy;
+        {
+            std::lock_guard<std::mutex> lock(as_mutex_);
+            busy = as_active_ || dispatching;
+        }
+        if (busy) {
+            // returns at once, with the goal aborted
+            dispatchPlanActionlib(goal_handle);
+            return;
+        }
+        joinActionThread();
+        action_thread_ = std::thread([this, goal_handle]() {
+            try {
+                dispatchPlanActionlib(goal_handle);
+            } catch (const std::exception&) {
+                // the result of a goal cannot be sent any more once the node is being shut down
+                if (rclcpp::ok()) throw;
+            }
+        });
+    }
+
+    void PlanDispatcher::joinActionThread() {
+        if (action_thread_.joinable()) action_thread_.join();
     }
 
     void PlanDispatcher::dispatchPlanActionlib(std::shared_ptr<GoalHandleNonBlockingDispatch> goal_handle) {

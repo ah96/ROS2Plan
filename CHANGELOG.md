@@ -38,6 +38,26 @@ packages stay C++17.
   (from `ros_testing`), which gives each test its own `ROS_DOMAIN_ID`. Before, a plain
   `colcon test` let the two packages' tests reach each other's knowledge base.
 
+### Fixed, needs testing
+
+Ported from `lyrical`, where they are tested. **Not yet built or tested on Jazzy.**
+
+- **Sensing and action interfaces called services in an unsafe way**, with
+  `rclpy.spin_until_future_complete()` on the global executor, which is spinning already. Since
+  rclpy 7.1.9 this raises `Executor is already spinning`.
+  Service calls now go through a node with an executor of its own.
+- **Sensing interface refused numeric functions.** The knowledge base sends an empty answer, not
+  none, for a name that is not a predicate, so the functions were never looked up.
+- **Python action interface failed on every action effect**: it read `is_sensed` from the predicate
+  instead of from the service response.
+- **Plan dispatchers could crash when they were shut down during a plan.** Waiting for a service
+  can throw after shutdown, and the thread of the action server outlived the node.
+- **Action interface stayed dead after one lost reply.** It asked the knowledge base for its
+  operator only once when it started. It now asks again, within the same time.
+- **Sensing interface wrote unchanged values again and again.** It took the announcement of its own
+  update for an update by another node, since the knowledge base does not fill
+  `last_update_client`.
+
 ## [2.0.0] — 2026-08-04
 
 Feature parity with ROSPlan verified end to end, and the shipped launch files made to

@@ -1,11 +1,11 @@
 import importlib
 import threading
 
-import rclpy
 from rclpy.node import Node
 from ros2plan_dispatch_msgs.msg import ActionFeedback
 
 from .BaseActionInterface import BaseActionInterface
+from .ServiceCaller import ServiceCaller
 
 
 class ServiceActionInterface(BaseActionInterface):
@@ -16,10 +16,8 @@ class ServiceActionInterface(BaseActionInterface):
         self._has_default_msg_type = 'default_service_type' in action_config
         self._has_default_request = 'default_service_request' in action_config
         self._has_default_response = 'default_service_response' in action_config
-        # Satellite node for blocking service calls from a non-executor thread
-        # use_global_arguments=False keeps this name: launch_ros passes the main node's
-        # name as a process-wide `-r __node:=` remap, which would rename this one too.
-        self._svc_node = Node('ros2plan_service_action_svc_node', use_global_arguments=False)
+        self._caller = ServiceCaller('ros2plan_service_action_svc_node')
+        self._svc_node = self._caller.node
 
     def run(self, dispatch_msg):
         t = threading.Thread(target=self.run_thread, args=(dispatch_msg,))
@@ -84,19 +82,13 @@ class ServiceActionInterface(BaseActionInterface):
             for param, value in override_request.items():
                 self.populate_goal_msg(request, param, value, dispatch_msg)
 
-        future = client.call_async(request)
-        rclpy.spin_until_future_complete(self._svc_node, future, timeout_sec=10.0)
+        result = self._caller.call(client, request, timeout_sec=10.0)
 
-        if not future.done():
+        if result is None:
             self._node.get_logger().warn(
                 'KCL: ({}) Plan {} Action {}: Service {} timed out'.format(
                     self._node.get_name(), dispatch_msg.plan_id, dispatch_msg.action_id,
                     self.get_action_name()))
-            self._action_status[plan_action_id] = ActionFeedback.ACTION_FAILED
-            return
-
-        result = future.result()
-        if result is None:
             self._action_status[plan_action_id] = ActionFeedback.ACTION_FAILED
             return
 
