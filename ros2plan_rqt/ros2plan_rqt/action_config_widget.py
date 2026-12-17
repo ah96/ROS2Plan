@@ -628,14 +628,14 @@ class ActionConfigWidget(QMainWindow):
         graph += "subgraph cluster_no_name { \n"
 
         internal_data_entry_level = self.get_internal_data_entry_level()
-        if internal_data_entry_level.has_key('states'):
+        if 'states' in internal_data_entry_level:
             # Continue only if a fsm child was selected
             for state in internal_data_entry_level['states']:
                 # Create node
                 graph += state["name"] + "[label=\"" + state["name"] + "\"]; \n"
 
                 # Create transitions
-                if state.has_key("transitions"):
+                if "transitions" in state:
                     for transition in state["transitions"]["succeeded"]:
                         # Only if the to_state tag has an input
                         if len(transition["to_state"]) > 0:
@@ -1083,7 +1083,7 @@ class ActionConfigWidget(QMainWindow):
                 self.lineEdit_addState_actionlib_transition_failed2_toState.setText('')
                 self.lineEdit_addState_actionlib_transition_failed2_effect.setText('')
 
-                if internal_data_entry_level.has_key('transitions'):
+                if 'transitions' in internal_data_entry_level:
                     if len(internal_data_entry_level['transitions']['succeeded']) == 1:
                         self.lineEdit_addState_actionlib_transition_suceeded_toState.setText(
                             internal_data_entry_level['transitions']['succeeded'][0]['to_state'])
@@ -1140,7 +1140,7 @@ class ActionConfigWidget(QMainWindow):
                 self.lineEdit_addState_service_transition_failed2_toState.setText('')
                 self.lineEdit_addState_service_transition_failed2_effect.setText('')
 
-                if internal_data_entry_level.has_key('transitions'):
+                if 'transitions' in internal_data_entry_level:
                     if len(internal_data_entry_level['transitions']['succeeded']) == 1:
                         self.lineEdit_addState_service_transition_suceeded_toState.setText(
                             internal_data_entry_level['transitions']['succeeded'][0]['to_state'])
@@ -1188,7 +1188,7 @@ class ActionConfigWidget(QMainWindow):
                         it3 = QStandardItem("srv")
 
                     parent.appendRow([it1, it2, it3])
-                    if entry[i].has_key('states'):
+                    if 'states' in entry[i]:
                         child_count = 0
                         self.fill_model_overview(it1,entry[i]['states'], child_count)
 

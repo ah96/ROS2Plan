@@ -57,6 +57,8 @@ Ported from `lyrical`, where they are tested. **Not yet built or tested on Jazzy
 - **Sensing interface wrote unchanged values again and again.** It took the announcement of its own
   update for an update by another node, since the knowledge base does not fill
   `last_update_client`.
+- **Action configuration window could not load a configuration file.** It still used `has_key`,
+  which Python 3 no longer has, also for printing a state machine and for opening a state.
 
 ## [2.0.0] — 2026-08-04
 
