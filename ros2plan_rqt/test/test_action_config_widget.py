@@ -125,7 +125,7 @@ def test_parameter_row_of_an_entry_without_parameter_values(widget, rows, kind):
     assert getattr(popup, 'lineEdit_popup_{}_values'.format(kind)).text() == 'wp0'
     popup.close()
 
-    widget._handle_tableView_delete()
+    widget._handle_tableView_delete(widget.tableView)
     assert widget.view_model.rowCount() == 0
 
 
@@ -346,3 +346,138 @@ def test_file_with_an_entry_without_a_name_can_be_loaded(widget, tmp_path, monke
     widget.internal_data[1]['states'][1]['name'] = ''
     loaded, _ = _export_and_load(widget, tmp_path, monkeypatch)
     assert _names(loaded.internal_data[1]['states']) == ['start_state', '', 'goal_state']
+
+
+def _add_parameter_row(widget, kind, form, value):
+    getattr(widget, '_handle_{}_{}_popup'.format(form, kind))()
+    popup = getattr(widget, 'popup_' + kind)
+    getattr(popup, 'lineEdit_popup_{}_values'.format(kind)).setText(value)
+    popup._handle_popup_save()
+    widget._handle_popup_save()
+
+
+def test_save_changes_the_opened_action_and_not_the_selected_one(widget):
+    _select(widget, 0)
+    widget._handle_overview_doubleClicked()
+    widget.lineEdit_newAction_name.setText('renamed')
+    dock = copy.deepcopy(widget.internal_data[2])
+    _select(widget, 2)
+    widget._handle_new_action_save()
+    assert widget.internal_data[2] == dock
+    assert _names(widget.internal_data) == ['renamed', 'goto_waypoint', 'dock']
+    assert widget.get_internal_data_entry_level()['name'] == 'renamed'
+
+
+def test_save_changes_the_opened_state_and_not_the_selected_one(widget):
+    states = widget.internal_data[1]['states']
+    _select(widget, 1, 0)
+    widget._handle_overview_doubleClicked()
+    widget.lineEdit_addState_name.setText('renamed')
+    _select(widget, 1, 1)
+    widget._handle_add_state_save()
+    assert _names(states) == ['renamed', 'move', 'goal_state']
+
+    # also if an entry above it is deleted while the form is open
+    _select(widget, 1, 2)
+    widget._handle_overview_doubleClicked()
+    widget.lineEdit_addState_name.setText('last')
+    _select(widget, 1, 0)
+    widget._handle_delete_action_overview()
+    widget._handle_add_state_save()
+    assert _names(states) == ['move', 'last']
+
+
+def test_new_state_goes_to_the_state_machine_of_its_form(widget):
+    _select(widget, 1)
+    _add_state(widget, 'inner')
+    _select(widget, 1, 3)
+    widget._handle_add_state_clicked()
+    widget.lineEdit_addState_name.setText('first')
+    widget.radioButton_addState_fsm.setChecked(True)
+    _select(widget, 1)
+    widget._handle_add_state_save()
+    assert len(widget.internal_data[1]['states']) == 4
+    assert _names(widget.internal_data[1]['states'][3]['states']) == ['first']
+
+
+def test_save_of_a_deleted_entry_changes_nothing(widget):
+    _select(widget, 0)
+    widget._handle_overview_doubleClicked()
+    widget._handle_delete_action_overview()
+    before = copy.deepcopy(widget.internal_data)
+    widget._handle_new_action_save()
+    assert widget.internal_data == before
+    assert widget.label_new_action_name_error.text() != ''
+
+
+def test_new_entry_needs_a_type(widget):
+    before = copy.deepcopy(widget.internal_data)
+    widget._handle_new_action_clicked()
+    widget.lineEdit_newAction_name.setText('new')
+    for _ in range(2):
+        widget._handle_new_action_save()
+        assert widget.internal_data == before
+        assert widget.label_new_action_name_error.text() != ''
+
+    _select(widget, 1)
+    widget._handle_add_state_clicked()
+    widget.lineEdit_addState_name.setText('new')
+    for _ in range(2):
+        widget._handle_add_state_save()
+        assert widget.internal_data == before
+        assert widget.label_add_state_name_error.text() != ''
+
+
+@pytest.mark.parametrize('row, kind', [(0, 'service'), (2, 'actionlib')])
+def test_parameter_rows_of_a_new_action_stay_with_it(widget, row, kind):
+    widget.internal_data[row]['parameter_values'] = [{'values': ['old']}]
+    _select(widget, row)
+    widget._handle_overview_doubleClicked()
+
+    widget._handle_new_action_clicked()
+    widget.lineEdit_newAction_name.setText('new')
+    getattr(widget, 'radioButton_newAction_' + kind).setChecked(True)
+    _add_parameter_row(widget, kind, 'newAction', 'wp0')
+    _add_parameter_row(widget, kind, 'newAction', 'wp1')
+    widget.tableView.selectRow(0)
+    widget._handle_tableView_delete(widget.tableView)
+    assert widget.internal_data[row]['parameter_values'] == [{'values': ['old']}]
+
+    for _ in range(2):
+        widget._handle_new_action_save()
+        rows = [value['values'] for value in widget.internal_data[3]['parameter_values']]
+        assert rows == [['wp1']]
+    assert widget.internal_data[row]['parameter_values'] == [{'values': ['old']}]
+
+
+@pytest.mark.parametrize('row, kind', [(0, 'service'), (2, 'actionlib')])
+def test_parameter_rows_belong_to_the_opened_entry(widget, row, kind):
+    widget.internal_data[row]['parameter_values'] = [{'values': ['a']}, {'values': ['b']}]
+    widget.internal_data[1]['states'][0]['parameter_values'] = [{'values': ['c']}]
+    _select(widget, row)
+    widget._handle_overview_doubleClicked()
+    _select(widget, 1, 0)
+
+    widget._handle_tableView_delete(widget.tableView)  # no row is selected
+    widget.tableView.selectRow(1)
+    getattr(widget, '_handle_tableView_{}_doubleClicked'.format(kind))()
+    popup = getattr(widget, 'popup_' + kind)
+    assert getattr(popup, 'lineEdit_popup_{}_values'.format(kind)).text() == 'b'
+    popup.close()
+    widget._handle_tableView_delete(widget.tableView)
+    assert widget.internal_data[row]['parameter_values'] == [{'values': ['a']}]
+    assert widget.internal_data[1]['states'][0]['parameter_values'] == [{'values': ['c']}]
+
+
+def test_delete_button_without_parameter_rows_does_nothing(widget):
+    _select(widget, 1, 0)
+    widget._handle_overview_doubleClicked()
+    _add_parameter_row(widget, 'service', 'addState', 'wp0')
+    widget.tableView.selectRow(0)
+    before = copy.deepcopy(widget.internal_data)
+
+    widget._handle_new_action_clicked()
+    widget.radioButton_newAction_service.setChecked(True)
+    widget.pushButton_newAction_service_paramValues_delete.click()
+    assert widget.internal_data == before
+    assert widget.tableView is widget.tableView_newAction_service_paramValues
