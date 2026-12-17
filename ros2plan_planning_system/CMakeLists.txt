@@ -285,6 +285,15 @@ if(BUILD_TESTING)
     ARGS "test_exe:=$<TARGET_FILE:plan_dispatch_test>"
     TIMEOUT 180)
 
+  # A dispatcher that is stopped while a plan is running
+  add_launch_test(test/launch/dispatch_shutdown_test.py
+    TARGET dispatch_shutdown_launch_test
+    TIMEOUT 180)
+
+  add_launch_test(test/launch/lost_reply_test.py
+    TARGET lost_reply_launch_test
+    TIMEOUT 60)
+
   # The shipped launch files, run the way users run them. The tests above build their own
   # launch descriptions, so they stay green even when launch/ is broken; this one does not.
   add_launch_test(test/launch/interfaced_system_test.py

@@ -49,6 +49,7 @@ int main(int argc, char **argv) {
     rclcpp::init(argc, argv);
     auto node = std::make_shared<KCL_ros2plan::RPSimulatedActionInterface>();
     node->setup();
+    if (!rclcpp::ok()) return 0;  // stopped while it was waiting for the knowledge base
     rclcpp::executors::MultiThreadedExecutor exec;
     exec.add_node(node);
     exec.spin();

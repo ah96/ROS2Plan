@@ -2,6 +2,34 @@
 
 All notable changes to ROS2Plan are documented here.
 
+## [Unreleased] — `humble` branch
+
+### Fixed, needs testing
+
+Ported from `lyrical` and `jazzy`. **Not yet built or tested on Humble.**
+
+- **Sensing and action interfaces called services in an unsafe way**, with
+  `rclpy.spin_until_future_complete()` on the global executor, which is spinning already.
+  Service calls now go through a node with an executor of its own.
+- **Sensing interface refused numeric functions.** The knowledge base sends an empty answer, not
+  none, for a name that is not a predicate, so the functions were never looked up.
+- **Python action interface failed on every action effect**: it read `is_sensed` from the predicate
+  instead of from the service response.
+- **Plan dispatchers could crash when they were shut down during a plan.** Waiting for a service
+  can throw after shutdown, and the thread of the action server outlived the node.
+- **Action interface stayed dead after one lost reply.** It asked the knowledge base for its
+  operator only once when it started. It now asks again, within the same time.
+- **Sensing interface wrote unchanged values again and again.** It took the announcement of its own
+  update for an update by another node, since the knowledge base does not fill
+  `last_update_client`.
+- **`problemInterface` crashed on shutdown.** `ProblemGenerator` had no virtual destructor, so its
+  service clients were never destroyed and kept the ROS context alive past `main()`.
+- **Esterel plan viewer never rendered a plan under Python 3.** `xdot_qt.py` still used `xrange`,
+  `dict.iteritems()` and `__nonzero__`. All imports of the rqt plugins now go through
+  `python_qt_binding`, and `ros2plan_rqt` declares `graphviz`, whose `dot` the viewer runs.
+- **Test fixtures `amazon/problem.pddl` and `untyped/problem.pddl` were never committed**, since
+  `.gitignore` excluded every `problem.pddl`. Fixtures are now exempt.
+
 ## [2.0.0] — 2026-08-04
 
 Feature parity with ROSPlan verified end to end, and the shipped launch files made to

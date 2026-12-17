@@ -1,6 +1,5 @@
 from collections import defaultdict
 
-import rclpy
 from rclpy.node import Node
 
 from ros2plan_knowledge_msgs.srv import (
@@ -14,6 +13,8 @@ from ros2plan_knowledge_msgs.srv import (
 from ros2plan_knowledge_msgs.msg import KnowledgeItem
 from diagnostic_msgs.msg import KeyValue
 
+from .ServiceCaller import ServiceCaller
+
 
 class RPKnowledgeBaseLink:
 
@@ -22,10 +23,9 @@ class RPKnowledgeBaseLink:
 
     def __init__(self, node: Node):
         self._node = node
-        # Satellite node not added to any executor — used for blocking service calls
-        # from non-executor threads without risk of deadlock.
-        # See ServiceActionInterface: immune to the process-wide `-r __node:=` remap.
-        self._svc_node = Node('rp_kb_link_svc_node', use_global_arguments=False)
+        # The knowledge base is called from the callbacks of the main node.
+        self._caller = ServiceCaller('rp_kb_link_svc_node')
+        self._svc_node = self._caller.node
 
         kb = '/ros2plan_knowledge_base'
         self._update_kb_client = self._svc_node.create_client(
@@ -48,9 +48,7 @@ class RPKnowledgeBaseLink:
     def _call_service(self, client, request, timeout_sec=5.0):
         if not client.wait_for_service(timeout_sec=timeout_sec):
             return None
-        future = client.call_async(request)
-        rclpy.spin_until_future_complete(self._svc_node, future, timeout_sec=timeout_sec)
-        return future.result() if future.done() else None
+        return self._caller.call(client, request, timeout_sec)
 
     # ===================== #
     # action effect methods #
@@ -61,7 +59,7 @@ class RPKnowledgeBaseLink:
             return
         pred_details = self.get_kb_predicate_details(effect.name)
         if pred_details is not None:
-            self.sensed_predicates[effect.name] = pred_details.predicate.is_sensed
+            self.sensed_predicates[effect.name] = pred_details.is_sensed
             if self.sensed_predicates[effect.name]:
                 return
         item = self.ground_simple_effect(effect, bound_parameters)
