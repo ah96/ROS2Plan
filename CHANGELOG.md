@@ -65,6 +65,9 @@ Humble build continues on the `humble` branch.
 - **Action configuration window could not add, save or delete a state.** It used
   `QModelIndex.child`, which Qt 6 no longer has.
 - **Action configuration window could not save a state without `transitions`.**
+- **Action configuration window could not work with its own exported files.** The export leaves out
+  empty fields, such as `effects` or `failed`, and the window needed them. Loading puts them back.
+- **Action configuration window accepted a second state with the same name.** It shows a message now.
 
 ## [2.0.0] — 2026-08-04
 

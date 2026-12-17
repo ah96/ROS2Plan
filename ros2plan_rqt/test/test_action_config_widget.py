@@ -210,3 +210,70 @@ def test_popup_saves_the_values(widget, kind):
     getattr(popup, 'lineEdit_popup_{}_values'.format(kind)).setText('wp0, wp1')
     popup._handle_popup_save()
     assert popup.param_values_data[0]['values'] == ['wp0', 'wp1']
+
+
+def _export_and_load(widget, tmp_path, monkeypatch):
+    path = tmp_path / 'exported.yaml'
+    monkeypatch.setattr(action_config_widget.QFileDialog, 'getSaveFileName',
+                        lambda *args, **kwargs: (str(path), ''))
+    monkeypatch.setattr(action_config_widget.QFileDialog, 'getOpenFileName',
+                        lambda *args, **kwargs: (str(path), ''))
+    widget._handle_export_file()
+    loaded = ActionConfigWidget()
+    loaded._handle_import_file()
+    return loaded, path
+
+
+def test_exported_file_can_be_opened_saved_and_printed(widget, tmp_path, monkeypatch):
+    monkeypatch.setattr(action_config_widget.os, 'system', lambda command: 0)
+    # a state with a succeeded transition only, and a parameter row without values
+    widget.internal_data[1]['states'][0]['transitions']['failed'] = []
+    widget.internal_data[0]['parameter_values'] = [{'values': [], 'service': '/other'}]
+
+    loaded, path = _export_and_load(widget, tmp_path, monkeypatch)
+    exported = path.read_text()
+    assert 'effects' not in exported
+    for rows in ENTRIES:
+        _select(loaded, *rows)
+        loaded._handle_overview_doubleClicked()
+        _save(loaded, rows)
+    _select(loaded, 1)
+    loaded._handle_print_FSM()
+    graph = (tmp_path / 'fsm_printed_from_the_gui.dot').read_text()
+    assert 'start_state->move[label="succeeded" ]' in graph
+    assert 'start_state->goal_state' not in graph
+
+    _export_and_load(loaded, tmp_path, monkeypatch)
+    assert path.read_text() == exported
+
+
+def _add_state(widget, name):
+    widget._handle_add_state_clicked()
+    widget.lineEdit_addState_name.setText(name)
+    widget.radioButton_addState_fsm.setChecked(True)
+    widget._handle_add_state_save()
+
+
+def test_exported_fsm_without_states_takes_a_state(widget, tmp_path, monkeypatch):
+    widget.internal_data[1]['states'] = []
+    loaded, _ = _export_and_load(widget, tmp_path, monkeypatch)
+    _select(loaded, 1)
+    _add_state(loaded, 'first')
+    assert [state['name'] for state in loaded.internal_data[1]['states']] == ['first']
+
+
+def test_state_name_is_used_only_once(widget):
+    _select(widget, 1)
+    _add_state(widget, 'move')
+    assert len(widget.internal_data[1]['states']) == 3
+    assert widget.label_add_state_name_error.text() != ''
+
+    widget._handle_add_state_cancel()
+    widget._handle_add_state_clicked()
+    assert widget.label_add_state_name_error.text() == ''
+
+    widget.radioButton_addState_fsm.setChecked(True)
+    widget.lineEdit_addState_name.setText('other')
+    widget._handle_add_state_save()
+    assert len(widget.internal_data[1]['states']) == 4
+    assert widget.label_add_state_name_error.text() == ''
