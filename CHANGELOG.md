@@ -58,6 +58,13 @@ Humble build continues on the `humble` branch.
   which Python 3 no longer has, also for printing a state machine and for opening a state.
 - **Action configuration window failed on an action without `parameter_values`**, which is optional in
   the configuration file.
+- **Action configuration window could not save services, actions or parameter values.** It called
+  `yaml.load` without a loader, which PyYAML 6 refuses. It uses `yaml.safe_load` now.
+- **Action configuration window cut the names of parameters**, `wp0` became `wp`. It relied on the
+  list style that PyYAML wrote before version 5.1.
+- **Action configuration window could not add, save or delete a state.** It used
+  `QModelIndex.child`, which Qt 6 no longer has.
+- **Action configuration window could not save a state without `transitions`.**
 
 ## [2.0.0] — 2026-08-04
 
