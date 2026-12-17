@@ -18,6 +18,8 @@ if(BUILD_TESTING)
   find_package(ament_cmake_pytest REQUIRED)
   ament_add_pytest_test(rqt_plugins_test test/test_plugins.py
     TIMEOUT 120)
+  ament_add_pytest_test(action_config_widget_test test/test_action_config_widget.py
+    TIMEOUT 120)
 endif()
 
 ament_package()

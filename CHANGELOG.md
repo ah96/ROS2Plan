@@ -29,6 +29,8 @@ Ported from `lyrical` and `jazzy`. **Not yet built or tested on Humble.**
   `python_qt_binding`, and `ros2plan_rqt` declares `graphviz`, whose `dot` the viewer runs.
 - **Test fixtures `amazon/problem.pddl` and `untyped/problem.pddl` were never committed**, since
   `.gitignore` excluded every `problem.pddl`. Fixtures are now exempt.
+- **Action configuration window could not load a configuration file.** It still used `has_key`,
+  which Python 3 no longer has, also for printing a state machine and for opening a state.
 
 ## [2.0.0] — 2026-08-04
 
